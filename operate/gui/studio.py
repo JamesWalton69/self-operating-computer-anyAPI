@@ -49,6 +49,191 @@ OMNIROUTE_MODELS = [
 ]
 
 
+# ─── Centralized Theme Constants ─────────────────────────────────────────────
+# Single source of truth for every color, typography, and spacing token used by
+# the Studio window. The floating overlay mirrors this same palette.
+THEME = {
+    "bg":            "#09090b",
+    "card":          "#18181b",
+    "card_alt":      "#1f1f23",
+    "card_border":   "#27272a",
+    "input_bg":      "#27272a",
+    "primary":       "#3b82f6",
+    "primary_hover": "#60a5fa",
+    "accent":        "#06b6d4",
+    "accent_hover":  "#22d3ee",
+    "danger":        "#dc2626",
+    "danger_hover":  "#f87171",
+    "success":       "#4ade80",
+    "success_bg":    "#062e14",
+    "running":       "#60a5fa",
+    "running_bg":    "#1e3a8a",
+    "warn":          "#fbbf24",
+    "text":          "#fafafa",
+    "text_muted":    "#a1a1aa",
+    "thumb_bg":      "#111114",
+    "divider":       "#27272a",
+}
+
+# Log console tag colors (keyed by log level; None is the default)
+LOG_COLORS = {
+    "info":    "#60a5fa",
+    "success": "#4ade80",
+    "warn":    "#fbbf24",
+    "error":   "#f87171",
+    "thought": "#c084fc",
+    "action":  "#38bdf8",
+    None:      "#e4e4e7",
+}
+
+# Typography tokens
+F_TITLE   = ("Segoe UI", 13, "bold")
+F_SECTION = ("Segoe UI", 9, "bold")
+F_LABEL   = ("Segoe UI", 8, "bold")
+F_BODY    = ("Segoe UI", 9)
+F_SMALL   = ("Segoe UI", 8)
+F_TINY    = ("Segoe UI", 7)
+F_LOG     = ("Consolas", 9)
+
+# Spacing tokens
+PAD_CARD  = 14
+PAD_ROW   = 8
+
+
+# ─── Provider Presets ─────────────────────────────────────────────────────────
+# Data-driven provider configuration. Each entry describes how the Studio
+# pre-fills the Base URL / API Key / Model fields when a preset is chosen.
+PROVIDER_CONFIGS = {
+    "Google Account (Direct Antigravity)": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "",
+        "default_model": "antigravity/gemini-3.7-flash-low",
+        "models": OMNIROUTE_MODELS,
+    },
+    "Local OmniRoute (localhost:20128)": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "http://localhost:20128/v1",
+        "default_key": "sk-b6fe217dd1fbeeda-18f222-7107776b",
+        "default_model": "agy/gemini-3.7-flash-low",
+        "models": OMNIROUTE_MODELS,
+    },
+    "Custom (OpenAI-compatible)": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "",
+        "default_model": "gpt-4o",
+    },
+    "Local Ollama (localhost:11434)": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "http://localhost:11434/v1",
+        "default_key": "ollama",
+        "default_model": "llava",
+    },
+    "Local LM Studio (localhost:1234)": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "http://localhost:1234/v1",
+        "default_key": "lm-studio",
+        "default_model": "local-model",
+    },
+    "Local vLLM (localhost:8000)": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "http://localhost:8000/v1",
+        "default_key": "none",
+        "default_model": "llava",
+    },
+    "OpenRouter": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "https://openrouter.ai/api/v1",
+        "default_model": "anthropic/claude-3.5-sonnet",
+    },
+    "OpenAI Official": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "",
+        "default_model": "gpt-4o",
+    },
+    "Anthropic Claude": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "",
+        "default_model": "claude-3",
+    },
+    "Google Gemini (API Key)": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "default_model": "gemini-3.1-flash-lite",
+    },
+    "Alibaba Qwen": {
+        "env_key": "OPENAI_API_KEY",
+        "default_url": "",
+        "default_model": "qwen-vl",
+    },
+}
+
+# Canonical ordering of presets in the selector (drives the combobox values).
+PRESET_ORDER = [
+    "Google Account (Direct Antigravity)",
+    "Local OmniRoute (localhost:20128)",
+    "Custom (OpenAI-compatible)",
+    "Local Ollama (localhost:11434)",
+    "Local LM Studio (localhost:1234)",
+    "Local vLLM (localhost:8000)",
+    "OpenRouter",
+    "OpenAI Official",
+    "Anthropic Claude",
+    "Google Gemini (API Key)",
+    "Alibaba Qwen",
+]
+
+
+class _ModernProgressBar(tk.Canvas):
+    """Canvas-based progress bar with a rounded fill and centered % label.
+
+    Replaces the default themed progressbar so the bar matches the Studio's
+    custom color palette exactly.
+    """
+
+    def __init__(self, master, bg=None, track=None, fill=None, border=None,
+                 height=20, label_font=None, **kwargs):
+        super().__init__(
+            master,
+            height=height,
+            bg=bg or THEME["input_bg"],
+            highlightthickness=1,
+            highlightbackground=border or THEME["card_border"],
+            bd=0,
+            **kwargs,
+        )
+        self._track = track or THEME["input_bg"]
+        self._fill = fill or THEME["accent"]
+        self._border = border or THEME["card_border"]
+        self._label = "0%"
+        self._fraction = 0.0
+        self._label_font = label_font or ("Segoe UI", 7, "bold")
+        self.bind("<Configure>", lambda _e: self._redraw())
+
+    def set_fraction(self, fraction, label=None):
+        try:
+            self._fraction = max(0.0, min(1.0, float(fraction)))
+        except (TypeError, ValueError):
+            self._fraction = 0.0
+        if label is not None:
+            self._label = str(label)
+        self._redraw()
+
+    def _redraw(self):
+        self.delete("all")
+        w = max(self.winfo_width(), 1)
+        h = max(self.winfo_height(), 1)
+        # Track (full width)
+        self.create_rectangle(0, 0, w, h, fill=self._track, outline="")
+        fill_w = int(w * self._fraction)
+        if fill_w > 0:
+            self.create_rectangle(0, 0, fill_w, h, fill=self._fill, outline="")
+        # Centered percentage label — light text reads on both track and fill
+        self.create_text(
+            w // 2, h // 2, text=self._label,
+            fill=THEME["text"], font=self._label_font,
+        )
+
+
 class StudioWindow(tk.Tk):
     def __init__(self, on_start=None, on_stop=None):
         super().__init__()
@@ -92,13 +277,13 @@ class StudioWindow(tk.Tk):
         title_label = tk.Label(
             header,
             text="⚡ Self-Operating Computer",
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 13, "bold"),
             fg=self.c_text,
             bg=self.c_card,
-            padx=16,
-            pady=12,
+            padx=18,
+            pady=14,
         )
-        title_label.pack(side="left")
+        title_label.pack(side="left", padx=(0, 8))
 
         self.badge_status = tk.Label(
             header,
@@ -112,7 +297,7 @@ class StudioWindow(tk.Tk):
         self.badge_status.pack(side="right", padx=16, pady=12)
 
         # Main Scrollable / Paned Content
-        self.main_container = tk.Frame(self, bg=self.c_bg, padx=16, pady=12)
+        self.main_container = tk.Frame(self, bg=self.c_bg, padx=20, pady=16)
         self.main_container.pack(fill="both", expand=True)
         main_container = self.main_container
 
@@ -120,15 +305,15 @@ class StudioWindow(tk.Tk):
         config_card = tk.LabelFrame(
             main_container,
             text=" Provider & Model Configuration ",
-            font=("Segoe UI", 9, "bold"),
+            font=("Segoe UI", 10, "bold"),
             fg=self.c_text,
             bg=self.c_card,
             bd=1,
             relief="solid",
-            padx=14,
-            pady=10,
+            padx=16,
+            pady=14,
         )
-        config_card.pack(fill="x", pady=(0, 12))
+        config_card.pack(fill="x", pady=(0, 16))
 
         # Preset Provider Selector
         row0 = tk.Frame(config_card, bg=self.c_card)
@@ -203,10 +388,11 @@ class StudioWindow(tk.Tk):
             bg=self.c_input_bg,
             fg=self.c_text,
             insertbackground=self.c_text,
-            bd=0,
+            bd=1,
             relief="flat",
+            highlightthickness=0,
         )
-        self.base_url_entry.pack(side="left", fill="x", expand=True, padx=(4, 0), ipady=3)
+        self.base_url_entry.pack(side="left", fill="x", expand=True, padx=(4, 0), ipady=5)
 
         # API Key Field
         row2 = tk.Frame(config_card, bg=self.c_card)
@@ -229,10 +415,11 @@ class StudioWindow(tk.Tk):
             fg=self.c_text,
             insertbackground=self.c_text,
             show="•",
-            bd=0,
+            bd=1,
             relief="flat",
+            highlightthickness=0,
         )
-        self.api_key_entry.pack(side="left", fill="x", expand=True, padx=(4, 6), ipady=3)
+        self.api_key_entry.pack(side="left", fill="x", expand=True, padx=(4, 6), ipady=5)
 
         self.show_key_var = tk.BooleanVar(value=False)
         self.show_key_btn = tk.Checkbutton(
@@ -292,28 +479,28 @@ class StudioWindow(tk.Tk):
         prompt_card = tk.LabelFrame(
             main_container,
             text=" Objective Prompt ",
-            font=("Segoe UI", 9, "bold"),
+            font=("Segoe UI", 10, "bold"),
             fg=self.c_text,
             bg=self.c_card,
             bd=1,
             relief="solid",
-            padx=14,
-            pady=10,
+            padx=16,
+            pady=14,
         )
-        prompt_card.pack(fill="x", pady=(0, 12))
+        prompt_card.pack(fill="x", pady=(0, 16))
 
         self.prompt_text = tk.Text(
             prompt_card,
-            height=3,
+            height=4,
             font=("Segoe UI", 9),
             bg=self.c_input_bg,
             fg=self.c_text,
             insertbackground=self.c_text,
-            bd=0,
-            padx=8,
-            pady=6,
+            bd=1,
+            padx=12,
+            pady=8,
         )
-        self.prompt_text.pack(fill="x", pady=(0, 8))
+        self.prompt_text.pack(fill="x", pady=(0, 12))
         self.prompt_text.insert("1.0", "Open Google Chrome and search for latest AI news")
 
         # Action Bar in Prompt Card
@@ -365,8 +552,8 @@ class StudioWindow(tk.Tk):
             activebackground=self.c_primary_hover,
             activeforeground="#ffffff",
             bd=0,
-            padx=18,
-            pady=6,
+            padx=20,
+            pady=10,
             cursor="hand2",
             command=self._handle_start,
         )
@@ -376,25 +563,25 @@ class StudioWindow(tk.Tk):
         log_card = tk.LabelFrame(
             main_container,
             text=" Live Activity Log ",
-            font=("Segoe UI", 9, "bold"),
+            font=("Segoe UI", 10, "bold"),
             fg=self.c_text,
             bg=self.c_card,
             bd=1,
             relief="solid",
-            padx=12,
-            pady=8,
+            padx=14,
+            pady=12,
         )
         log_card.pack(fill="both", expand=True)
 
         self.log_console = scrolledtext.ScrolledText(
             log_card,
-            bg="#111114",
+            bg=self.c_input_bg,
             fg="#e4e4e7",
             insertbackground="#e4e4e7",
-            font=("Consolas", 8),
-            bd=0,
-            padx=8,
-            pady=8,
+            font=("Consolas", 9),
+            bd=1,
+            padx=10,
+            pady=10,
         )
         self.log_console.pack(fill="both", expand=True)
 
@@ -406,8 +593,13 @@ class StudioWindow(tk.Tk):
         self.log_console.tag_config("thought", foreground="#c084fc")
         self.log_console.tag_config("action", foreground="#38bdf8")
 
+        # Configure custom tag for status text
+        self.log_console.tag_config("status", foreground="#f4f4f5", font=("Consolas", 9, "bold"))
+
         # Google OAuth Panel (collapsible)
         self._build_oauth_panel(main_container)
+
+        self._oauth_panel = None
 
     def _toggle_show_key(self):
         if self.show_key_var.get():
@@ -420,15 +612,15 @@ class StudioWindow(tk.Tk):
         oauth_card = tk.LabelFrame(
             parent,
             text=" Google Account ",
-            font=("Segoe UI", 9, "bold"),
+            font=("Segoe UI", 10, "bold"),
             fg=self.c_text,
             bg=self.c_card,
             bd=1,
             relief="solid",
-            padx=14,
-            pady=8,
+            padx=16,
+            pady=12,
         )
-        oauth_card.pack(fill="x", pady=(8, 0), side="bottom")
+        oauth_card.pack(fill="x", pady=(12, 0), side="bottom")
 
         # Status row
         status_row = tk.Frame(oauth_card, bg=self.c_card)
@@ -466,14 +658,14 @@ class StudioWindow(tk.Tk):
         self.oauth_connect_btn = tk.Button(
             action_row,
             text="🔗 Connect Google Account",
-            font=("Segoe UI", 8, "bold"),
+            font=("Segoe UI", 9, "bold"),
             bg="#4285F4",
             fg="#ffffff",
             activebackground="#3367d6",
             activeforeground="#ffffff",
             bd=0,
-            padx=12,
-            pady=4,
+            padx=14,
+            pady=8,
             cursor="hand2",
             command=self._oauth_open_consent,
         )
