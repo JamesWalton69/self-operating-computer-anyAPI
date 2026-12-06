@@ -3,6 +3,7 @@ Studio Dashboard Window for Self-Operating Computer
 Provides comprehensive configuration for custom endpoints, models, visual modes, prompt input, and live logs.
 """
 import os
+import json
 import tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox
 
@@ -257,6 +258,7 @@ class StudioWindow(tk.Tk):
         self.on_start_callback = on_start
         self.on_stop_callback = on_stop
         self.is_running = False
+        self._history_path = os.path.join(os.path.expanduser("~"), ".selfop", "run_history.json")
 
         self.title("Self-Operating Computer Studio")
         self.geometry("880x720")
@@ -324,6 +326,21 @@ class StudioWindow(tk.Tk):
         self.main_container.pack(fill="both", expand=True)
         main_container = self.main_container
 
+        self.nav_bar = tk.Frame(main_container, bg=self.c_bg)
+        self.nav_bar.pack(fill="x", pady=(0, 12))
+        self.nav_buttons = {}
+        for section, label in (("workspace", "WORKSPACE"), ("monitor", "RUN MONITOR"), ("account", "ACCOUNT")):
+            button = tk.Button(
+                self.nav_bar, text=label, font=F_LABEL,
+                bg=self.c_card_alt if section == "workspace" else self.c_bg,
+                fg=self.c_text if section == "workspace" else self.c_text_muted,
+                activebackground=self.c_card_alt, activeforeground=self.c_text,
+                bd=0, padx=14, pady=8, cursor="hand2",
+                command=lambda target=section: self._show_section(target),
+            )
+            button.pack(side="left", padx=(0, 6))
+            self.nav_buttons[section] = button
+
         # Top Grid: Config & Setup Card
         config_card = tk.LabelFrame(
             main_container,
@@ -337,7 +354,6 @@ class StudioWindow(tk.Tk):
             pady=14,
         )
         config_card.pack(fill="x", pady=(0, 16))
-
         # Preset Provider Selector
         row0 = tk.Frame(config_card, bg=self.c_card)
         row0.pack(fill="x", pady=3)
@@ -515,6 +531,22 @@ class StudioWindow(tk.Tk):
         self.prompt_text.pack(fill="x", pady=(0, 12))
         self.prompt_text.insert("1.0", "Open Google Chrome and search for latest AI news")
 
+        # Recent objectives make repeated workflows reusable without retyping.
+        history_row = tk.Frame(prompt_card, bg=self.c_card)
+        history_row.pack(fill="x", pady=(0, 8))
+        tk.Label(
+            history_row, text="Recent runs:", font=F_LABEL,
+            fg=self.c_text_muted, bg=self.c_card,
+        ).pack(side="left", padx=(0, 8))
+        self.history_var = tk.StringVar()
+        self.history_menu = ttk.Combobox(
+            history_row, textvariable=self.history_var, state="readonly"
+        )
+        self.history_menu.pack(side="left", fill="x", expand=True)
+        self.history_menu.bind("<<ComboboxSelected>>", self._restore_history_item)
+        self._run_history = self._load_run_history()
+        self._refresh_history_menu()
+
         # Action Bar in Prompt Card
         action_row = tk.Frame(prompt_card, bg=self.c_card)
         action_row.pack(fill="x")
@@ -540,6 +572,18 @@ class StudioWindow(tk.Tk):
         self.steps_spin.delete(0, "end")
         self.steps_spin.insert(0, "10")
         self.steps_spin.pack(side="left", padx=(0, 16))
+
+        tk.Label(
+            action_row, text="Decision style:", font=F_LABEL,
+            fg=self.c_text_muted, bg=self.c_card,
+        ).pack(side="left", padx=(0, 5))
+        self.strategy_var = tk.StringVar(value="Balanced")
+        self.strategy_menu = ttk.Combobox(
+            action_row, textvariable=self.strategy_var,
+            values=["Fast", "Balanced", "Careful"],
+            state="readonly", width=10,
+        )
+        self.strategy_menu.pack(side="left", padx=(0, 14))
 
         self.overlay_var = tk.BooleanVar(value=True)
         self.overlay_check = tk.Checkbutton(
@@ -722,7 +766,66 @@ class StudioWindow(tk.Tk):
         # Google OAuth Panel (collapsible)
         self._build_oauth_panel(main_container)
 
-        self._oauth_panel = None
+        self._section_widgets = {
+            "workspace": [config_card, prompt_card],
+            "monitor": [progress_card, log_card],
+            "account": [self._oauth_panel_widget],
+        }
+        self._show_section("workspace")
+
+    def _load_run_history(self):
+        try:
+            with open(self._history_path, "r", encoding="utf-8") as history_file:
+                data = json.load(history_file)
+            return [item for item in data if isinstance(item, dict) and item.get("prompt")][:20]
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def _refresh_history_menu(self):
+        self.history_menu["values"] = [
+            f'{item["prompt"][:90]}  —  {item.get("model", "")}'
+            for item in self._run_history
+        ]
+
+    def _restore_history_item(self, _event=None):
+        index = self.history_menu.current()
+        if 0 <= index < len(self._run_history):
+            item = self._run_history[index]
+            self.prompt_text.delete("1.0", "end")
+            self.prompt_text.insert("1.0", item["prompt"])
+            self.model_entry.set(item.get("model", ""))
+            self.steps_spin.delete(0, "end")
+            self.steps_spin.insert(0, str(item.get("max_steps", 10)))
+            self.strategy_var.set(item.get("strategy", "balanced").title())
+
+    def _record_run(self, prompt, model, max_steps, strategy="balanced"):
+        self._run_history = ([{
+            "prompt": prompt, "model": model, "max_steps": max_steps,
+            "strategy": strategy,
+        }] + [item for item in self._run_history if item.get("prompt") != prompt])[:20]
+        self._refresh_history_menu()
+        try:
+            os.makedirs(os.path.dirname(self._history_path), exist_ok=True)
+            temp_path = self._history_path + ".tmp"
+            with open(temp_path, "w", encoding="utf-8") as history_file:
+                json.dump(self._run_history, history_file, ensure_ascii=False, indent=2)
+            os.replace(temp_path, self._history_path)
+        except OSError as error:
+            self.log_message(f"Could not save run history: {error}", "warn")
+
+    def _show_section(self, section):
+        """Switch between focused workspace, monitor, and account views."""
+        for widgets in getattr(self, "_section_widgets", {}).values():
+            for widget in widgets:
+                widget.pack_forget()
+        for widget in self._section_widgets.get(section, []):
+            widget.pack(fill="both" if section == "monitor" else "x", expand=section == "monitor", pady=(0, 16))
+        for name, button in self.nav_buttons.items():
+            active = name == section
+            button.config(
+                bg=self.c_card_alt if active else self.c_bg,
+                fg=self.c_text if active else self.c_text_muted,
+            )
 
     def _toggle_show_key(self):
         if self.show_key_var.get():
@@ -744,6 +847,7 @@ class StudioWindow(tk.Tk):
             pady=12,
         )
         oauth_card.pack(fill="x", pady=(12, 0), side="bottom")
+        self._oauth_panel_widget = oauth_card
 
         # Status row
         status_row = tk.Frame(oauth_card, bg=self.c_card)
@@ -1092,6 +1196,7 @@ class StudioWindow(tk.Tk):
             max_steps = 10
 
         use_overlay = self.overlay_var.get()
+        execution_strategy = self.strategy_var.get().lower()
 
         # Update environment values before start
         base_url = self.base_url_entry.get().strip()
@@ -1112,7 +1217,11 @@ class StudioWindow(tk.Tk):
 
         self.log_message(f"\n--- Starting Objective ---", "info")
         self.log_message(f"Objective: {prompt}", "info")
-        self.log_message(f"Model: {model} | Max Steps: {max_steps}", "info")
+        self.log_message(
+            f"Model: {model} | Max Steps: {max_steps} | Decision style: {execution_strategy.title()}",
+            "info",
+        )
+        self._record_run(prompt, model, max_steps, execution_strategy)
 
         if self.on_start_callback:
             self.on_start_callback(
@@ -1120,6 +1229,7 @@ class StudioWindow(tk.Tk):
                 model=model,
                 max_steps=max_steps,
                 use_overlay=use_overlay,
+                execution_strategy=execution_strategy,
             )
 
     def _handle_stop(self):

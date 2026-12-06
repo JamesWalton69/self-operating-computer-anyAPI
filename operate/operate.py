@@ -38,6 +38,7 @@ def main(
     step_callback=None,
     stop_event=None,
     max_steps=10,
+    execution_strategy="balanced",
 ):
     """
     Main function for the Self-Operating Computer.
@@ -107,7 +108,7 @@ def main(
         print(f"{ANSI_YELLOW}[User]{ANSI_RESET}")
         objective = prompt(style=style)
 
-    system_prompt = get_system_prompt(model, objective)
+    system_prompt = get_system_prompt(model, objective, strategy=execution_strategy)
     system_message = {"role": "system", "content": system_prompt}
     messages = [system_message]
 
@@ -132,6 +133,7 @@ def main(
                     "max_steps": max_steps,
                     "message": f"Analyzing screen for step {loop_count + 1}...",
                     "screenshot_path": os.path.join("screenshots", "screenshot.png"),
+                    "execution_strategy": execution_strategy,
                 })
 
             operations, session_id = asyncio.run(
@@ -190,15 +192,19 @@ def operate(operations, model, step_callback=None, stop_event=None, current_step
     # Defer 'done' if bundled with actions so the agent must inspect the screen to verify
     defer_done = has_active_action and has_done
 
+    previous_was_active = False
     for operation in operations:
         if stop_event and stop_event.is_set():
             return True
 
         if config.verbose:
             print("[Self Operating Computer][operate] operation", operation)
-        # Settle delay between actions in batch
-        time.sleep(0.08)
         operate_type = operation.get("operation", "").lower()
+        # Wait only between real actions, not before the first action or a no-op.
+        is_active = operate_type in active_op_types
+        if previous_was_active and is_active:
+            time.sleep(0.08)
+        previous_was_active = is_active
         operate_thought = operation.get("thought", "")
         operate_detail = ""
         if config.verbose:

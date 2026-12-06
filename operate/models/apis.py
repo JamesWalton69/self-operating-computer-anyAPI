@@ -1193,16 +1193,16 @@ def gpt_4_fallback(messages, objective, model):
     return call_gpt_4o(messages)
 
 
-def confirm_system_prompt(messages, objective, model):
+def confirm_system_prompt(messages, objective, model, strategy="balanced"):
     """
     Ensure the first message in messages is the system prompt.
     Only computes and assigns if not already present, avoiding redundant string formatting.
     """
     if not messages:
-        system_prompt = get_system_prompt(model, objective)
+        system_prompt = get_system_prompt(model, objective, strategy=strategy)
         messages.append({"role": "system", "content": system_prompt})
     elif messages[0].get("role") != "system":
-        system_prompt = get_system_prompt(model, objective)
+        system_prompt = get_system_prompt(model, objective, strategy=strategy)
         messages.insert(0, {"role": "system", "content": system_prompt})
 
     if config.verbose:
@@ -1273,7 +1273,8 @@ def _encode_image_fast(screenshot_or_image, max_dim=1280, quality=70):
         img = img.resize((int(w * scale), int(h * scale)), Image.Resampling.BILINEAR)
 
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=quality, optimize=True, subsampling="4:2:0")
+    # Avoid Pillow's expensive Huffman optimization pass on every screenshot.
+    img.save(buf, format="JPEG", quality=quality, optimize=False, subsampling="4:2:0")
     return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 

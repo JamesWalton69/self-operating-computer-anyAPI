@@ -26,12 +26,14 @@ Operations:
 10. done: [{"thought": "...", "operation": "done", "summary": "..."}]
 
 Rules:
-- Don't emit `done` with `write`, `paste`, `click`, or `launch`. Action first, verify next step.
-- Prefer `launch` for apps (notepad, winword, msedge, chrome, calc).
-- In new text apps, area is already focused; use `paste`/`write` directly.
-- `paste` for text >20 chars, multi-line, code.
-- Use `wait` (1-2s) after launching apps.
-- Use `press` with ["ctrl", "l"] to focus browser address bar before typing URLs.
+- Optimize for completion with the fewest safe actions. Batch independent actions.
+- Never repeat an action unless the latest screen shows it failed; reuse known state.
+- Search the web with Ctrl+L and a concise query; verify results before claiming success.
+- Wait only when launch/navigation needs settling, not after ordinary clicks or typing.
+- Don't emit `done` with an action; verify completion on a later screenshot.
+- Prefer `launch` for apps; use paste for long or multiline text.
+- Require explicit confirmation for destructive, financial, or account-security actions.
+- Return valid JSON only, with concise thoughts.
 
 Objective: {objective}
 """
@@ -55,13 +57,14 @@ Operations:
 10. done: [{"thought": "...", "operation": "done", "summary": "..."}]
 
 Rules:
-- Don't emit `done` with `write`, `paste`, `click`, or `launch`. Action first, verify next step.
-- Prefer `launch` for apps (notepad, winword, msedge, chrome, calc).
-- In new text apps, area is already focused; use `paste`/`write` directly.
-- `paste` for text >30 chars, multi-line, code.
-- Use `wait` (1-3s) after launching apps.
-- After Windows key, `wait` 0.5-1s before typing.
-- Use `press` with ["ctrl", "l"] to focus browser address bar before typing URLs.
+- Optimize for completion with the fewest safe actions; batch independent actions.
+- Never repeat an action unless the screen shows it failed; reuse prior state.
+- Search the web using Ctrl+L and a concise query; verify results before claiming success.
+- Wait only when launch/navigation needs settling, not after routine actions.
+- Don't emit `done` with an action; verify completion on a later screenshot.
+- Prefer `launch` for apps; use paste for long or multiline text.
+- Require explicit confirmation for destructive, financial, or account-security actions.
+- Return valid JSON only, with concise thoughts.
 
 Objective: {objective}
 """
@@ -86,13 +89,14 @@ Operations:
 10. done: [{"thought": "...", "operation": "done", "summary": "..."}]
 
 Rules:
-- Don't emit `done` with `write`, `paste`, `click`, or `launch`. Action first, verify next step.
-- Prefer `launch` for apps (notepad, winword, msedge, chrome, calc).
-- In new text apps, area is already focused; use `paste`/`write` directly.
-- `paste` for text >20 chars, multi-line, code.
-- Use `wait` (1-2s) after launching apps.
-- Use `press` with ["ctrl", "l"] to focus browser address bar before typing URLs.
-- If no relevant text found, return `"nothing to click"` for text value.
+- Optimize for fewest safe actions. Never repeat an action unless the screenshot shows it failed.
+- Search the web with Ctrl+L and a concise query; verify results before claiming success.
+- Wait only when launch/navigation visibly needs settling, not after ordinary actions.
+- Don't emit `done` with an action; verify completion on a later screenshot.
+- Prefer `launch` for apps and paste for long or multiline text.
+- Require explicit confirmation for destructive, financial, or account-security actions.
+- If no relevant text is visible, return `"nothing to click"`.
+- Return valid JSON only, with concise thoughts.
 
 Objective: {objective}
 """
@@ -115,7 +119,7 @@ Look at the current desktop screenshot. Based on your objective, previous action
 """
 
 
-def get_system_prompt(model, objective):
+def get_system_prompt(model, objective, strategy="balanced"):
     """
     Format the vision prompt more efficiently and print the name of the prompt used
     """
@@ -155,6 +159,13 @@ def get_system_prompt(model, objective):
             os_search_str=os_search_str,
             operating_system=operating_system,
         )
+
+    strategy_guidance = {
+        "fast": "Use a fast execution strategy: prefer direct browser URLs/search queries, bundle safe independent actions, avoid unnecessary waits and verification turns, and keep responses minimal. Verify only the visible final result.",
+        "balanced": "Use a balanced strategy: minimize unnecessary actions while checking meaningful state changes and preserving user control.",
+        "careful": "Use a careful strategy: favor small reversible action batches and verify important state changes before proceeding. Ask for confirmation before consequential actions.",
+    }.get(str(strategy).lower(), "Use a balanced strategy: minimize unnecessary actions while checking meaningful state changes and preserving user control.")
+    prompt += f"\\n\\nExecution strategy: {strategy_guidance}"
 
     # Optional verbose output
     if config.verbose:

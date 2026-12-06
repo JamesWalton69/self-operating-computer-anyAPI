@@ -43,7 +43,7 @@ class GUIApp:
         # step is not delayed by multi-second model loads.
         threading.Thread(target=_preload_models, daemon=True).start()
 
-    def start_execution(self, prompt, model, max_steps, use_overlay):
+    def start_execution(self, prompt, model, max_steps, use_overlay, execution_strategy="balanced"):
         self.stop_event.clear()
 
         if use_overlay:
@@ -76,12 +76,12 @@ class GUIApp:
         # Launch background worker
         self.worker_thread = threading.Thread(
             target=self._run_operate_thread,
-            args=(model, prompt, max_steps),
+            args=(model, prompt, max_steps, execution_strategy),
             daemon=True,
         )
         self.worker_thread.start()
 
-    def _run_operate_thread(self, model, prompt, max_steps):
+    def _run_operate_thread(self, model, prompt, max_steps, execution_strategy="balanced"):
         try:
             operate_main(
                 model=model,
@@ -91,6 +91,7 @@ class GUIApp:
                 step_callback=self._on_agent_step,
                 stop_event=self.stop_event,
                 max_steps=max_steps,
+                execution_strategy=execution_strategy,
             )
         except Exception as e:
             self.event_queue.put({"type": "error", "error": str(e)})
@@ -139,7 +140,11 @@ class GUIApp:
                     screenshot_path = event.get("screenshot_path")
 
                     if step is not None and max_steps is not None:
-                        self.studio.update_progress(step, max_steps, event.get("status", "thinking"))
+                        strategy = event.get("execution_strategy", "balanced").title()
+                        self.studio.update_progress(
+                            step, max_steps,
+                            f"{event.get('status', 'thinking').title()} · {strategy} strategy",
+                        )
 
                     if screenshot_path and os.path.exists(screenshot_path):
                         self.studio.update_screenshot(screenshot_path)
